@@ -4,10 +4,51 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="icon/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f0c1d" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <title>QuickChat</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #0f0c1d;
+        color: #fff;
+        font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      }
+      .initial-shell {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: radial-gradient(circle at 50% 35%, rgba(139, 92, 246, 0.16), transparent 60%), #0f0c1d;
+      }
+      .initial-spinner {
+        width: 28px;
+        height: 28px;
+        border-radius: 9999px;
+        border: 2.5px solid rgba(255, 255, 255, 0.2);
+        border-top-color: #a78bfa;
+        animation: qc-spin 0.75s linear infinite;
+      }
+      @keyframes qc-spin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="initial-shell" role="status" aria-label="Loading QuickChat">
+        <div class="initial-spinner"></div>
+        <span style="font-size: 13px; color: rgba(255, 255, 255, 0.72);">Loading QuickChat...</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

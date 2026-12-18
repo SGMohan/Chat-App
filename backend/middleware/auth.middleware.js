@@ -16,8 +16,10 @@ const protectedRoute = async (req, res, next) => {
 
     const decoded = verifyToken(token);
 
-    // 🔥 Check user exists in DB
-    const user = await UserModel.findById(decoded._id);
+    // Check user exists in DB without fetching password hash or full Mongoose wrapper
+    const user = await UserModel.findById(decoded._id)
+      .select("-password -__v")
+      .lean();
 
     if (!user) {
       return res.status(404).json({
@@ -26,14 +28,25 @@ const protectedRoute = async (req, res, next) => {
       });
     }
 
-    // attach full user (better than just _id)
     req.user = user;
 
     next();
   } catch (error) {
-    console.error("Error in protected route middleware:", error);
-    return res.status(401).json({
-      message: "Invalid or expired token",
+    const isJwtError =
+      error.name === "JsonWebTokenError" ||
+      error.name === "TokenExpiredError" ||
+      error.name === "NotBeforeError";
+
+    if (isJwtError) {
+      return res.status(401).json({
+        message: "Invalid or expired token",
+        success: false,
+      });
+    }
+
+    console.error("Error in protected route middleware:", error.message);
+    return res.status(503).json({
+      message: "Service temporarily unavailable. Please try again.",
       success: false,
     });
   }

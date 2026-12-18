@@ -1,25 +1,78 @@
 import { useNavigate } from "react-router-dom";
 import assets from "../assets/assets";
-import { useContext, useState, useEffect } from "react";
+import { memo, useContext, useState, useEffect, useMemo, useCallback } from "react";
 import { AuthContext } from "../context/AuthContext";
 import { ChatContext } from "../context/ChatContext";
+import { useDelayedLoading } from "../hooks/useDelayedLoading";
+import { ErrorBanner, SidebarSkeleton, SmartImage } from "./LoadingUI";
 
 const Sidebar = () => {
+  const {
+    getUsers,
+    users,
+    selectedUser,
+    setSelectedUser,
+    unseenMessages,
+    setUnseenMessages,
+    isLoadingUsers,
+    usersError,
+  } = useContext(ChatContext);
 
-  const { getUsers, users, selectedUser, setSelectedUser, 
-    unseenMessages, setUnseenMessages } = useContext(ChatContext);
+  const { authUser, logout, onlineUser } = useContext(AuthContext);
 
-  const { logout, onlineUser } = useContext(AuthContext);
-  
-  const [input, setInput] = useState(false);
-  
+  const [input, setInput] = useState("");
   const navigate = useNavigate();
 
-  const filteredUsers = input ? users.filter((user) => user.fullName.toLowerCase().includes(input.toLowerCase())) : users;
+  // Only show skeleton if loading takes longer than 180ms (prevents flickering)
+  const { showLoader: showUsersSkeleton, isSlow: isSlowUsers } =
+    useDelayedLoading(isLoadingUsers && users.length === 0, {
+      delayMs: 180,
+      slowMs: 4000,
+    });
 
+  // Fetch user list once on login instead of refetching on every onlineUser socket broadcast
   useEffect(() => {
-    getUsers();
-  }, [onlineUser])
+    if (authUser?._id) {
+      getUsers();
+    }
+  }, [authUser?._id, getUsers]);
+
+  // Automatically recover failed user list fetch when network returns
+  useEffect(() => {
+    const handleOnline = () => {
+      if (authUser?._id && usersError) {
+        getUsers({ silent: users.length > 0 });
+      }
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, [authUser?._id, usersError, users.length, getUsers]);
+
+  const filteredUsers = useMemo(() => {
+    const query = input.trim().toLowerCase();
+    if (!query) return users;
+    return users.filter((user) =>
+      user.fullName.toLowerCase().includes(query)
+    );
+  }, [users, input]);
+
+  const handleSelectUser = useCallback(
+    (user) => {
+      setSelectedUser(user);
+      setUnseenMessages((prev) => {
+        if (!prev[user._id]) return prev;
+        return {
+          ...prev,
+          [user._id]: 0,
+        };
+      });
+    },
+    [setSelectedUser, setUnseenMessages]
+  );
+
+  const handleRetryUsers = useCallback(() => {
+    getUsers({ silent: false });
+  }, [getUsers]);
 
   return (
     <div
@@ -48,7 +101,7 @@ const Sidebar = () => {
                 Edit Profile
               </p>
               <hr className="my-2 border-t border-gray-500" />
-              <p onClick={() => logout()} className="cursor-pointer text-sm">
+              <p onClick={logout} className="cursor-pointer text-sm">
                 Logout
               </p>
             </div>
@@ -58,56 +111,90 @@ const Sidebar = () => {
         <div className="bg-[#282142] rounded-full flex items-center gap-2 py-3 px-4 mt-5">
           <img src={assets.search_icon} alt="Search" className="w-3" />
           <input
+            value={input}
             onChange={(e) => setInput(e.target.value)}
             type="text"
             placeholder="Search User..."
-            className="bg-transparent
+            className="bg-transparent flex-1
           outline-none border-none placeholder-[#c8c8c8] text-white text-xs"
           />
+          {input && (
+            <button
+              type="button"
+              onClick={() => setInput("")}
+              aria-label="Clear search"
+              className="text-gray-400 hover:text-white text-xs leading-none cursor-pointer"
+            >
+              ✕
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="flex flex-col">
-        {filteredUsers.map((user, index) => (
-          <div
-            onClick={() => {
-              setSelectedUser(user);
-              setUnseenMessages((prev) => ({
-                ...prev,
-                [user._id]: 0,
-              }));
-            }}
-            key={index}
-            className={`relative flex items-center gap-2 p-2 pl-4 rounded
-              cursor-pointer max-sm:text-sm 
-            ${selectedUser?._id === user._id && "bg-[#282142]/50"}`}
-          >
-            <img
-              src={user?.profilePic || assets.avatar_icon}
-              alt={user.name}
-              className="w-[35px] aspect-square rounded-full"
-            />
-            <div className="flex flex-col leading-5">
-              <p className="text-sm font-medium">{user.fullName}</p>
-              {onlineUser.includes(user._id) ? (
-                <span className="text-green-400 text-xs">Online</span>
-              ) : (
-                <span className="text-neutral-400 text-xs">Offline</span>
+      {usersError && (
+        <div className="mb-3">
+          <ErrorBanner
+            message={usersError}
+            onRetry={handleRetryUsers}
+            compact
+          />
+        </div>
+      )}
+
+      {showUsersSkeleton ? (
+        <div>
+          <SidebarSkeleton count={6} />
+          {isSlowUsers && (
+            <p className="text-[11px] text-violet-300/85 text-center mt-2">
+              Slow connection — still loading contacts...
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col">
+          {filteredUsers.map((user) => (
+            <div
+              onClick={() => handleSelectUser(user)}
+              key={user._id}
+              className={`relative flex items-center gap-2 p-2 pl-4 rounded
+                cursor-pointer max-sm:text-sm 
+              ${selectedUser?._id === user._id ? "bg-[#282142]/50" : ""}`}
+            >
+              <SmartImage
+                src={user?.profilePic || assets.avatar_icon}
+                alt={user.fullName}
+                optimizeWidth={96}
+                wrapperClassName="w-[35px] h-[35px] rounded-full shrink-0"
+                className="w-[35px] h-[35px] object-cover rounded-full"
+              />
+              <div className="flex flex-col leading-5">
+                <p className="text-sm font-medium">{user.fullName}</p>
+                {onlineUser.includes(user._id) ? (
+                  <span className="text-green-400 text-xs">Online</span>
+                ) : (
+                  <span className="text-neutral-400 text-xs">Offline</span>
+                )}
+              </div>
+              {unseenMessages[user._id] > 0 && (
+                <p
+                  className="absolute top-4 right-4 text-xs h-5 w-5
+                flex justify-center items-center rounded-full bg-violet-500/50"
+                >
+                  {unseenMessages[user._id]}
+                </p>
               )}
             </div>
-            {unseenMessages[user._id] > 0 && (
-              <p
-                className="absolute top-4 right-4 text-xs h-5 w-5
-              flex justify-center items-center rounded-full bg-violet-500/50"
-              >
-                {unseenMessages[user._id]}
-              </p>
-            )}
-          </div>
-        ))}
-      </div>
+          ))}
+
+          {!isLoadingUsers && !usersError && filteredUsers.length === 0 && (
+            <p className="text-xs text-gray-400 text-center py-6">
+              {input.trim() ? "No matching users found" : "No users available yet"}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 };
 
-export default Sidebar;
+export default memo(Sidebar);

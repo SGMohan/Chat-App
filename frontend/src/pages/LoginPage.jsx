@@ -1,25 +1,43 @@
 import { useContext, useState } from "react";
+import { Link } from "react-router-dom";
 import assets from "../assets/assets";
 import { AuthContext } from "../context/AuthContext";
+import PasswordEyeIcon from "../components/PasswordEyeIcon";
+import { Spinner } from "../components/LoadingUI";
 
 const LoginPage = () => {
   const [currentState, setCurrentState] = useState("Sign up");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [bio, setBio] = useState("");
   const [isDataSubmitted, setIsDataSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const {login} = useContext(AuthContext);
+  const { login } = useContext(AuthContext);
 
-  const onSubmitHandler =(event)=>{
+  const onSubmitHandler = async (event) => {
     event.preventDefault();
-    if(currentState === "Sign up" && !isDataSubmitted){
+    if (isSubmitting) return;
+
+    if (currentState === "Sign up" && !isDataSubmitted) {
       setIsDataSubmitted(true);
-      return
+      return;
     }
-    login( currentState === "Sign up" ? "signup" : "login", {fullName, email, password, bio} );
-  }
+
+    setIsSubmitting(true);
+    try {
+      await login(currentState === "Sign up" ? "signup" : "login", {
+        fullName,
+        email,
+        password,
+        bio,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <div
@@ -27,7 +45,7 @@ const LoginPage = () => {
     justify-center gap-8 sm:justify-evenly max-sm:flex-col backdrop-blur-2xl"
     >
       {/* ------ left side ------ */}
-      <img src={assets.logo_big} alt="" className="w-[min(30vw,250px)]" />
+      <img src={assets.logo_big} alt="QuickChat" className="w-[min(30vw,250px)]" />
       {/* ------ right side ------ */}
 
       <form
@@ -37,14 +55,14 @@ const LoginPage = () => {
       >
         <h2 className="font-medium text-2xl flex justify-between items-center">
           {currentState}
-          {isDataSubmitted &&
+          {isDataSubmitted && (
             <img
-              onClick={()=> setIsDataSubmitted(false)}
+              onClick={() => setIsDataSubmitted(false)}
               src={assets.arrow_icon}
-              alt=""
+              alt="Back"
               className="w-5 cursor-pointer"
             />
-        }
+          )}
         </h2>
 
         {currentState === "Sign up" && !isDataSubmitted && (
@@ -53,7 +71,8 @@ const LoginPage = () => {
             value={fullName}
             type="text"
             placeholder="Full Name"
-            className="p-2 border border-gray-500 rounded-md focus:outline-none"
+            autoComplete="name"
+            className="p-2 border border-gray-500 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
             required
           />
         )}
@@ -65,19 +84,43 @@ const LoginPage = () => {
               value={email}
               type="email"
               placeholder="Email Address"
+              autoComplete="email"
               className="p-2 border border-gray-500 rounded-md focus:outline-none
             focus:ring-2 focus:ring-indigo-500"
               required
             />
-            <input
-              onChange={(e) => setPassword(e.target.value)}
-              value={password}
-              type="password"
-              placeholder="Password"
-              className="p-2 border border-gray-500 rounded-md focus:outline-none
-            focus:ring-2 focus:ring-indigo-500"
-              required
-            />
+            <div className="relative">
+              <input
+                onChange={(e) => setPassword(e.target.value)}
+                value={password}
+                type={showPassword ? "text" : "password"}
+                placeholder="Password"
+                autoComplete={
+                  currentState === "Sign up" ? "new-password" : "current-password"
+                }
+                className="w-full p-2 pr-10 border border-gray-500 rounded-md focus:outline-none
+              focus:ring-2 focus:ring-indigo-500"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-300 hover:text-white cursor-pointer"
+              >
+                <PasswordEyeIcon isOpen={showPassword} className="w-5 h-5" />
+              </button>
+            </div>
+            {currentState === "Login" && (
+              <div className="flex justify-end -mt-4">
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-medium text-violet-400 hover:text-violet-300"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+            )}
           </>
         )}
         {currentState === "Sign up" && isDataSubmitted && (
@@ -94,10 +137,20 @@ const LoginPage = () => {
 
         <button
           type="submit"
+          disabled={isSubmitting}
           className="py-3 bg-linear-to-r from-purple-400 to-violet-600 
-        text-white rounded-md cursor-pointer"
+        text-white rounded-md cursor-pointer disabled:opacity-70 flex items-center justify-center gap-2"
         >
-          {currentState === "Sign up" ? "Create Account" : "Login Now"}
+          {isSubmitting && <Spinner size="w-4 h-4" />}
+          <span>
+            {isSubmitting
+              ? currentState === "Sign up"
+                ? "Creating Account..."
+                : "Logging in..."
+              : currentState === "Sign up"
+                ? "Create Account"
+                : "Login Now"}
+          </span>
         </button>
 
         <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -113,6 +166,7 @@ const LoginPage = () => {
                 onClick={() => {
                   setCurrentState("Login");
                   setIsDataSubmitted(false);
+                  setShowPassword(false);
                 }}
                 className="font-medium text-violet-500 cursor-pointer"
               >
@@ -126,6 +180,7 @@ const LoginPage = () => {
                 onClick={() => {
                   setCurrentState("Sign up");
                   setIsDataSubmitted(false);
+                  setShowPassword(false);
                 }}
                 className="font-medium text-violet-500 cursor-pointer"
               >
